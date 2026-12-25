@@ -26,7 +26,7 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 async def register(
     request: Request,
     body: RegisterRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = AuthService(db)
     ip = get_client_ip(request)
@@ -61,7 +61,7 @@ async def register(
 async def login(
     request: Request,
     body: LoginRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = AuthService(db)
     ip = get_client_ip(request)
@@ -95,7 +95,7 @@ async def login(
 )
 async def refresh_token(
     body: RefreshTokenRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = AuthService(db)
     user, access_token, refresh_token = await service.refresh(body.refresh_token)
@@ -127,7 +127,7 @@ async def logout(
     request: Request,
     body: LogoutRequest = LogoutRequest(),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = AuthService(db)
     ip = get_client_ip(request)

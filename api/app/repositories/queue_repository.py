@@ -2,6 +2,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from sqlalchemy import desc, func, select, and_, or_, cast, String
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -37,8 +38,13 @@ class QueueRepository:
                 last_token_number=0,
                 status="OPEN",
             )
-            self.db.add(session)
-            await self.db.flush()
+            try:
+                async with self.db.begin_nested():
+                    self.db.add(session)
+            except IntegrityError:
+                # A concurrent request created today's session first
+                result = await self.db.execute(stmt)
+                session = result.scalar_one()
 
         return session
 
@@ -56,6 +62,8 @@ class QueueRepository:
             select(QueueSession)
             .where(QueueSession.id == session_id)
             .with_for_update()
+            # Reload: the row may have changed while waiting for the lock
+            .execution_options(populate_existing=True)
         )
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
@@ -88,6 +96,8 @@ class QueueRepository:
             select(QueueEntry)
             .where(QueueEntry.id == entry_id)
             .with_for_update()
+            # Reload: the row may have changed while waiting for the lock
+            .execution_options(populate_existing=True)
             .options(
                 selectinload(QueueEntry.session),
                 selectinload(QueueEntry.service),

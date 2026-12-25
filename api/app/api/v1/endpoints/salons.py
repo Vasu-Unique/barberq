@@ -22,7 +22,7 @@ async def list_salons(
     is_active: Optional[bool] = Query(True, description="Filter by active status"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = SalonService(db)
     items, total = await service.list_salons(
@@ -46,7 +46,7 @@ async def list_salons(
 @router.get("/{salon_id}", response_model=ApiResponse[SalonDetailOut])
 async def get_salon(
     salon_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = SalonService(db)
     salon = await service.get_salon(salon_id, load_details=True)
@@ -62,7 +62,7 @@ async def get_salon(
 async def create_salon(
     body: SalonCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = SalonService(db)
     salon = await service.create_salon(owner_id=current_user.id, data=body)
@@ -77,7 +77,7 @@ async def update_salon(
     salon_id: uuid.UUID,
     body: SalonUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = SalonService(db)
@@ -92,7 +92,7 @@ async def update_salon(
 async def delete_salon(
     salon_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = SalonService(db)

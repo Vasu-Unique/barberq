@@ -19,7 +19,7 @@ router = APIRouter(prefix="/admin/queues/{salon_id}", tags=["Staff Queue Actions
 async def get_staff_queue_dashboard(
     salon_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = QueueService(db)
@@ -35,7 +35,7 @@ async def list_queue_entries(
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=100),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = QueueService(db)
@@ -61,7 +61,7 @@ async def list_queue_entries(
 async def call_next_customer(
     salon_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = QueueService(db)
@@ -77,7 +77,7 @@ async def start_service(
     salon_id: uuid.UUID,
     entry_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = QueueService(db)
@@ -93,7 +93,7 @@ async def complete_service(
     salon_id: uuid.UUID,
     entry_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = QueueService(db)
@@ -109,7 +109,7 @@ async def skip_customer(
     salon_id: uuid.UUID,
     entry_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = QueueService(db)
@@ -129,7 +129,7 @@ async def add_walk_in(
     salon_id: uuid.UUID,
     body: WalkInRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = QueueService(db)

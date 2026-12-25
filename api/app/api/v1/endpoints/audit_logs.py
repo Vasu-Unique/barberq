@@ -23,7 +23,7 @@ async def list_audit_logs(
     action: Optional[str] = Query(None),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = AuditService(db)
     logs = await service.list_logs(
@@ -50,7 +50,7 @@ async def list_audit_logs(
 @router.get("/{log_id}", response_model=ApiResponse[AuditLogOut])
 async def get_audit_log(
     log_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = AuditService(db)
     log = await service.get_log(log_id)

@@ -18,7 +18,7 @@ router = APIRouter(prefix="/salons/{salon_id}/services", tags=["Services"])
 async def list_services(
     salon_id: uuid.UUID,
     available_only: Optional[bool] = Query(False),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = SalonService(db)
     items = await service.list_services(salon_id, available_only=available_only)
@@ -34,7 +34,7 @@ async def create_service(
     salon_id: uuid.UUID,
     body: ServiceCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = SalonService(db)
@@ -49,7 +49,7 @@ async def create_service(
 async def get_service(
     salon_id: uuid.UUID,
     service_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = SalonService(db)
     item = await service.get_service(salon_id, service_id)
@@ -62,7 +62,7 @@ async def update_service(
     service_id: uuid.UUID,
     body: ServiceUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = SalonService(db)
@@ -78,7 +78,7 @@ async def delete_service(
     salon_id: uuid.UUID,
     service_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     await verify_salon_staff_access(salon_id, current_user, db)
     service = SalonService(db)

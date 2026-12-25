@@ -17,7 +17,7 @@ router = APIRouter(prefix="/notifications", tags=["Notifications"])
 async def list_notifications(
     unread_only: Optional[bool] = Query(False),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = NotificationService(db)
     items = await service.list_user_notifications(
@@ -32,7 +32,7 @@ async def list_notifications(
 async def mark_notification_read(
     notification_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = NotificationService(db)
     success = await service.mark_read(notification_id, current_user.id)
@@ -45,7 +45,7 @@ async def mark_notification_read(
 @router.patch("/read-all", response_model=ApiResponse[None])
 async def mark_all_read(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = NotificationService(db)
     count = await service.mark_all_read(current_user.id)

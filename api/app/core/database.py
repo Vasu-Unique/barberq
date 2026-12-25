@@ -45,9 +45,17 @@ class Base(DeclarativeBase):
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
+    """Give a request one session, committed when its endpoint returns.
+
+    Use as `Depends(get_db, scope="function")` so the commit happens before the
+    response is sent: a success response then always means the data was saved.
+    An exception rolls back, so anything that must outlive one (such as a
+    failed-login audit entry) has to be committed before raising.
+    """
     async with async_session_maker() as session:
         try:
             yield session
+            await session.commit()
         except Exception:
             await session.rollback()
             raise

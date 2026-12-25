@@ -20,7 +20,7 @@ router = APIRouter(prefix="/queues", tags=["Queue Management"])
 @router.get("/salon/{salon_id}", response_model=ApiResponse[QueueStateOut])
 async def get_salon_queue(
     salon_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = QueueService(db)
     state = await service.get_queue_state(salon_id)
@@ -36,7 +36,7 @@ async def join_queue(
     salon_id: uuid.UUID,
     body: QueueJoinRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = QueueService(db)
     token = await service.join_queue(salon_id, current_user, body)
@@ -49,7 +49,7 @@ async def join_queue(
 @router.get("/my-queue", response_model=ApiResponse[List[QueueTokenOut]])
 async def get_my_queue(
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = QueueService(db)
     tokens = await service.get_my_active_tokens(current_user.id)
@@ -60,7 +60,7 @@ async def get_my_queue(
 async def get_token_details(
     entry_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = QueueService(db)
     token = await service.get_token_details(entry_id, current_user)
@@ -71,7 +71,7 @@ async def get_token_details(
 async def cancel_token(
     entry_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     service = QueueService(db)
     token = await service.cancel_token(entry_id, current_user, is_staff=False)

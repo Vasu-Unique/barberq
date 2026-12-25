@@ -66,6 +66,7 @@ class TokenService:
         if stored_token.revoked_at is not None or stored_token.replaced_by_token_id is not None:
             # Compromised token reused! Revoke all tokens for this user
             await self.user_repo.revoke_all_user_tokens(stored_token.user_id)
+            await self.db.commit()  # Keep the revocation despite the error
             raise UnauthorizedException(
                 "Suspicious token reuse detected. All sessions revoked."
             )
@@ -76,6 +77,7 @@ class TokenService:
             expires_at = expires_at.replace(tzinfo=timezone.utc)
         if expires_at < now:
             await self.user_repo.revoke_refresh_token(stored_token)
+            await self.db.commit()  # Keep the revocation despite the error
             raise UnauthorizedException("Refresh token has expired")
 
         # Fetch user

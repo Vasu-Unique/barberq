@@ -26,7 +26,7 @@ async def list_users(
     role: Optional[str] = Query(None, description="Filter by role name"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     repo = UserRepository(db)
     offset = (page - 1) * limit
@@ -61,7 +61,7 @@ async def list_users(
 async def get_user(
     user_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     current_roles = [ur.role.role_name for ur in current_user.user_roles if ur.role]
     if current_user.id != user_id and "admin" not in current_roles:
@@ -91,7 +91,7 @@ async def update_user(
     user_id: uuid.UUID,
     data: UserUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     current_roles = [ur.role.role_name for ur in current_user.user_roles if ur.role]
     if current_user.id != user_id and "admin" not in current_roles:
@@ -133,7 +133,7 @@ async def update_user(
 async def update_user_status(
     user_id: uuid.UUID,
     data: UserStatusUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     repo = UserRepository(db)
     user = await repo.get_by_id(user_id)

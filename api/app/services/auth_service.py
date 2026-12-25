@@ -88,6 +88,7 @@ class AuthService:
                 user_agent=user_agent,
                 metadata={"reason": "user_not_found", "email": req.email},
             )
+            await self.db.commit()  # Keep the audit entry despite the error
             raise UnauthorizedException("Invalid email or password")
 
         if not verify_password(req.password, user.password_hash):
@@ -98,6 +99,7 @@ class AuthService:
                 user_agent=user_agent,
                 metadata={"reason": "invalid_password"},
             )
+            await self.db.commit()  # Keep the audit entry despite the error
             raise UnauthorizedException("Invalid email or password")
 
         if not user.is_active:
