@@ -20,7 +20,7 @@ import {
   Pagination,
 } from '@/components/ui';
 import {
-  useSalons,
+  useMySalon,
   useStaffQueueDashboard,
   useSalonQueueEntries,
   useCallNext,
@@ -35,8 +35,7 @@ import type { QueueTokenOut } from '@/api';
 import { toast } from 'react-toastify';
 
 export function AdminQueuePage() {
-  const { data: salonsData } = useSalons({ limit: 1 });
-  const salon = salonsData?.items?.[0];
+  const { salon } = useMySalon();
   const currentSalonId = salon?.id || '';
 
   const { data: dashboardState } = useStaffQueueDashboard(currentSalonId);

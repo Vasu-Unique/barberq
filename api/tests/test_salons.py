@@ -57,3 +57,42 @@ async def test_salon_lifecycle(client: AsyncClient, staff_auth: dict):
     detail_res = await client.get(f"/api/v1/salons/{salon_id}")
     assert detail_res.status_code == 200
     assert len(detail_res.json()["data"]["services"]) == 1
+
+
+SALON = {
+    "salon_name": "Asha's",
+    "address": "1 High Street",
+    "city": "Chennai",
+    "phone": "+914455550100",
+    "opening_time": "09:00:00",
+    "closing_time": "19:00:00",
+}
+
+
+@pytest.mark.asyncio
+async def test_my_salons(client: AsyncClient, admin_auth, staff_auth, customer_auth):
+    async def mine(auth):
+        return await client.get("/api/v1/salons/mine", headers=auth["headers"])
+
+    assert (await mine(admin_auth)).json()["data"] == []
+    created = await client.post("/api/v1/salons/", headers=admin_auth["headers"], json=SALON)
+    salon_id = created.json()["data"]["id"]
+
+    # A salon whose queue is closed is still managed by its owner
+    closed = await client.patch(
+        f"/api/v1/salons/{salon_id}", headers=admin_auth["headers"], json={"is_active": False}
+    )
+    assert closed.status_code == 200
+    assert [s["id"] for s in (await mine(admin_auth)).json()["data"]] == [salon_id]
+
+    # Staff only see salons they work at
+    assert (await mine(staff_auth)).json()["data"] == []
+    await client.post(
+        f"/api/v1/salons/{salon_id}/members/",
+        headers=admin_auth["headers"],
+        json={"user_id": str(staff_auth["user"].id)},
+    )
+    assert [s["id"] for s in (await mine(staff_auth)).json()["data"]] == [salon_id]
+
+    assert (await mine(customer_auth)).status_code == 403
+    assert (await client.get("/api/v1/salons/mine")).status_code == 401

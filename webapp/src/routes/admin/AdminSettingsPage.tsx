@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Save } from 'lucide-react';
 import { Button, Card, Input } from '@/components/ui';
-import { useSalons, useUpdateSalon } from '@/hooks/useQueue';
+import { useMySalon, useUpdateSalon } from '@/hooks/useQueue';
 import { toast } from 'react-toastify';
 
 export function AdminSettingsPage() {
-  const { data: salonsData } = useSalons({ limit: 1 });
-  const salon = salonsData?.items?.[0];
+  const { salon } = useMySalon();
   const currentSalonId = salon?.id || '';
 
   const updateSalonMutation = useUpdateSalon();

@@ -1,6 +1,6 @@
 import math
 import uuid
-from typing import Optional
+from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.core.dependencies import get_current_user, get_optional_current_user
 from app.core.permissions import require_staff, verify_salon_staff_access
 from app.models.user import User
+from app.repositories.salon_repository import SalonRepository
 from app.schemas.common import ApiResponse, PaginatedResponse
 from app.schemas.salon import SalonCreate, SalonDetailOut, SalonOut, SalonUpdate
 from app.services.salon_service import SalonService
@@ -41,6 +42,20 @@ async def list_salons(
             total_pages=math.ceil(total / limit) if limit else 1,
         )
     )
+
+
+# Declared before /{salon_id}, which would otherwise match "mine"
+@router.get("/mine", response_model=ApiResponse[List[SalonOut]])
+async def list_my_salons(
+    current_user: User = Depends(require_staff),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Salons the signed-in user manages, including inactive ones. Admins get all."""
+    is_admin = any(ur.role and ur.role.role_name == "admin" for ur in current_user.user_roles)
+    salons = await SalonRepository(db).list_managed_salons(
+        None if is_admin else current_user.id
+    )
+    return ApiResponse(data=[SalonOut.model_validate(s) for s in salons])
 
 
 @router.get("/{salon_id}", response_model=ApiResponse[SalonDetailOut])

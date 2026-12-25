@@ -52,6 +52,19 @@ class SalonRepository:
         result = await self.db.execute(stmt)
         return result.scalars().all()
 
+    async def list_managed_salons(
+        self, user_id: Optional[uuid.UUID] = None
+    ) -> Sequence[Salon]:
+        """Salons the user owns or works at, or all salons without a user_id."""
+        stmt = select(Salon).order_by(Salon.created_at.asc(), Salon.id.asc())
+        if user_id is not None:
+            memberships = select(SalonMember.salon_id).where(
+                SalonMember.user_id == user_id, SalonMember.is_active.is_(True)
+            )
+            stmt = stmt.where((Salon.owner_id == user_id) | Salon.id.in_(memberships))
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
+
     async def count_salons(
         self,
         search: Optional[str] = None,

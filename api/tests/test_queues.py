@@ -116,3 +116,47 @@ async def test_queue_workflow(
     assert notif_res.status_code == 200
     notifs = notif_res.json()["data"]
     assert len(notifs) >= 1
+
+
+@pytest.mark.asyncio
+async def test_join_times(
+    client: AsyncClient, staff_auth: dict, customer_auth: dict, setup_salon_and_service: tuple
+):
+    salon_id, service_id = setup_salon_and_service
+    url = f"/api/v1/admin/queues/{salon_id}/join-times"
+    assert (await client.get(url, headers=staff_auth["headers"])).json()["data"] == []
+
+    joined = await client.post(
+        f"/api/v1/queues/join/{salon_id}",
+        headers=customer_auth["headers"],
+        json={"service_id": service_id},
+    )
+    times = (await client.get(url, headers=staff_auth["headers"])).json()["data"]
+    # SQLite drops the timezone, so compare without it
+    assert [t.rstrip("Z") for t in times] == [joined.json()["data"]["joined_at"].rstrip("Z")]
+    assert (await client.get(url, headers=customer_auth["headers"])).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_total_wait_counts_each_service_once(
+    client: AsyncClient, staff_auth: dict, setup_salon_and_service: tuple
+):
+    salon_id, service_id = setup_salon_and_service  # 30-minute service
+    base, headers = f"/api/v1/admin/queues/{salon_id}", staff_auth["headers"]
+
+    async def total_wait():
+        state = await client.get(f"{base}/", headers=headers)
+        return state.json()["data"]["estimated_total_wait_minutes"]
+
+    assert await total_wait() == 0
+    for name in ("A", "B", "C"):
+        await client.post(
+            f"{base}/walk-in",
+            headers=headers,
+            json={"customer_name": name, "service_id": service_id},
+        )
+    assert await total_wait() == 90
+
+    called = await client.post(f"{base}/call-next", headers=headers)
+    await client.patch(f"{base}/{called.json()['data']['id']}/start", headers=headers)
+    assert await total_wait() == 90

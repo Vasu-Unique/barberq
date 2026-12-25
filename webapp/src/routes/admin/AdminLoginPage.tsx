@@ -58,7 +58,7 @@ export function AdminLoginPage() {
               <Store className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-primary-900">Sharp &amp; Co. Barbershop</p>
+              <p className="text-xs font-bold text-primary-900">Salon Staff &amp; Admins</p>
               <p className="text-[11px] text-primary-700">Staff Console Portal</p>
             </div>
           </div>

@@ -83,6 +83,11 @@ export const queuesApi = {
     return res.data;
   },
 
+  listJoinTimes: async (salonId: string): Promise<string[]> => {
+    const res = await api.get<ApiResponse<string[]>>(`/admin/queues/${salonId}/join-times`);
+    return res.data;
+  },
+
   callNext: async (salonId: string): Promise<QueueTokenOut> => {
     const res = await api.post<ApiResponse<QueueTokenOut>>(
       `/admin/queues/${salonId}/call-next`

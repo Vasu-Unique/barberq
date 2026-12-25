@@ -1,6 +1,7 @@
 import math
 import uuid
-from typing import Optional
+from datetime import datetime
+from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,6 +56,16 @@ async def list_queue_entries(
             total_pages=math.ceil(total / limit) if limit else 1,
         )
     )
+
+
+@router.get("/join-times", response_model=ApiResponse[List[datetime]])
+async def list_join_times(
+    salon_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    await verify_salon_staff_access(salon_id, current_user, db)
+    return ApiResponse(data=await QueueService(db).list_join_times(salon_id))
 
 
 @router.post("/call-next", response_model=ApiResponse[QueueTokenOut])

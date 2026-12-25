@@ -263,6 +263,15 @@ class QueueRepository:
         result = await self.db.execute(stmt)
         return result.scalar_one()
 
+    async def list_join_times(self, session_id: uuid.UUID) -> Sequence[datetime]:
+        stmt = (
+            select(QueueEntry.joined_at)
+            .where(QueueEntry.session_id == session_id)
+            .order_by(QueueEntry.joined_at.asc())
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().all()
+
     # Queue Events
     async def create_event(
         self,

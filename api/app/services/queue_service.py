@@ -2,7 +2,7 @@ import math
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
@@ -99,6 +99,11 @@ class QueueService:
             estimated_wait_minutes=estimated_wait,
         )
 
+    async def list_join_times(self, salon_id: uuid.UUID) -> Sequence[datetime]:
+        """When each of today's customers joined, whatever happened afterwards."""
+        session = await self.queue_repo.get_or_create_session(salon_id)
+        return await self.queue_repo.list_join_times(session.id)
+
     async def get_queue_state(self, salon_id: uuid.UUID) -> QueueStateOut:
         session = await self.queue_repo.get_or_create_session(salon_id)
         entries = await self.queue_repo.list_session_entries(
@@ -121,9 +126,18 @@ class QueueService:
             self._format_token_out(active_entry, 0, 0) if active_entry else None
         )
 
-        total_wait = sum(e.estimated_wait_minutes or 0 for e in formatted_waiting)
-        if formatted_serving and active_entry:
-            total_wait += active_entry.estimated_duration
+        # Time until everyone waiting now is done: the wait of the last person
+        # in line plus their own service. (Adding up each person's wait would
+        # count the same services several times.)
+        total_wait = 0
+        if waiting_entries:
+            total_wait = (
+                formatted_waiting[-1].estimated_wait_minutes or 0
+            ) + waiting_entries[-1].estimated_duration
+        elif active_entry and active_entry.status == "SERVING":
+            _, total_wait = self._calculate_estimated_wait(active_entry, active_entry, [])
+        elif active_entry:
+            total_wait = active_entry.estimated_duration
 
         return QueueStateOut(
             salon_id=salon_id,

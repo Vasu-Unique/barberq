@@ -34,11 +34,13 @@ function getErrMsg(err: unknown, fallback: string): string {
 
 export const queryKeys = {
   salons: (params?: ListSalonsParams) => ['salons', params] as const,
+  mySalons: () => ['salons', 'mine'] as const,
   salon: (id: string) => ['salon', id] as const,
   salonServices: (salonId: string) => ['salonServices', salonId] as const,
   salonQueue: (salonId: string) => ['salonQueue', salonId] as const,
   salonQueueEntries: (salonId: string, params?: ListQueueEntriesParams) =>
     ['salonQueueEntries', salonId, params] as const,
+  joinTimes: (salonId: string) => ['salonQueueEntries', salonId, 'joinTimes'] as const,
   token: (id: string) => ['token', id] as const,
   myQueue: () => ['myQueue'] as const,
   users: (params?: ListUsersParams) => ['users', params] as const,
@@ -118,6 +120,16 @@ export function useSalons(params?: ListSalonsParams) {
   });
 }
 
+/** The salon the admin pages work on: the first one the signed-in user manages. */
+export function useMySalon() {
+  const query = useQuery<SalonOut[]>({
+    queryKey: queryKeys.mySalons(),
+    queryFn: () => salonsApi.listMySalons(),
+    staleTime: 5000,
+  });
+  return { ...query, salon: query.data?.[0] };
+}
+
 export function useSalon(id: string) {
   return useQuery<SalonDetailOut | null>({
     queryKey: queryKeys.salon(id),
@@ -140,9 +152,10 @@ export function useCreateSalon() {
   const qc = useQueryClient();
   return useMutation<SalonOut, Error, SalonCreatePayload>({
     mutationFn: (payload) => salonsApi.createSalon(payload),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['salons'] });
+    onSuccess: async () => {
       toast.success('Salon created successfully');
+      // Wait, so the admin pages have the new salon before we move to them
+      await qc.invalidateQueries({ queryKey: ['salons'] });
     },
     onError: (err: unknown) => toast.error(getErrMsg(err, 'Failed to create salon')),
   });
@@ -239,6 +252,16 @@ export function useSalonQueueEntries(salonId: string, params?: ListQueueEntriesP
     enabled: Boolean(salonId),
     refetchInterval: 5000,
     staleTime: 2000,
+  });
+}
+
+export function useJoinTimes(salonId: string) {
+  return useQuery<string[]>({
+    queryKey: queryKeys.joinTimes(salonId),
+    queryFn: () => queuesApi.listJoinTimes(salonId),
+    enabled: Boolean(salonId),
+    refetchInterval: 15000,
+    staleTime: 5000,
   });
 }
 

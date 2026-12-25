@@ -15,7 +15,10 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { cn } from '@/utils/cn';
-import { useSalons, useCurrentUser, useLogout } from '@/hooks/useQueue';
+import { FullPageLoader } from '@/components/ui';
+import { useMySalon, useCurrentUser, useLogout } from '@/hooks/useQueue';
+import { ApiError } from '@/api';
+import { CreateSalonPage } from '@/routes/admin/CreateSalonPage';
 
 const adminLinks = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -29,15 +32,15 @@ export function AdminLayout({ children }: { children?: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const location = useLocation();
-  const { data: salonsData } = useSalons({ limit: 1 });
+  const { salon, error, isPending } = useMySalon();
   const { data: currentUser } = useCurrentUser();
   const logoutMutation = useLogout();
 
-  const currentSalon = salonsData?.items?.[0] || {
-    id: 'salon-1',
-    salon_name: 'Sharp & Co. Barbershop',
-    address: '12 King Street West, Toronto',
-  };
+  const salonName = salon?.salon_name ?? 'BarberQ Admin';
+  const isOpen = salon?.is_active ?? false;
+  const userName = currentUser?.full_name ?? '';
+  const userInitials = userName.slice(0, 2).toUpperCase();
+  const userRole = currentUser?.roles.includes('admin') ? 'Platform Admin' : 'Shop Staff';
 
   const activeTokensCount = 0;
 
@@ -73,11 +76,20 @@ export function AdminLayout({ children }: { children?: ReactNode }) {
             <Store className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-bold text-white truncate">{currentSalon.salon_name}</p>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-[10px] text-primary-200">Live Queue Active</span>
-            </div>
+            <p className="text-xs font-bold text-white truncate">{salonName}</p>
+            {salon && (
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-white/40',
+                  )}
+                />
+                <span className="text-[10px] text-primary-200">
+                  {isOpen ? 'Queue open' : 'Queue closed'}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -138,13 +150,11 @@ export function AdminLayout({ children }: { children?: ReactNode }) {
         <div className="flex items-center justify-between gap-2 px-2 py-1.5 mb-2">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-full bg-coral-500 text-white flex items-center justify-center text-xs font-black shadow-sm">
-              {currentUser?.full_name ? currentUser.full_name.slice(0, 2).toUpperCase() : 'TC'}
+              {userInitials}
             </div>
             <div className="leading-tight">
-              <p className="text-xs font-bold text-white">{currentUser?.full_name || 'Tony Barber'}</p>
-              <p className="text-[10px] text-primary-200">
-                {currentUser?.roles?.includes('admin') ? 'Platform Admin' : 'Shop Staff'}
-              </p>
+              <p className="text-xs font-bold text-white">{userName}</p>
+              <p className="text-[10px] text-primary-200">{currentUser && userRole}</p>
             </div>
           </div>
         </div>
@@ -162,6 +172,34 @@ export function AdminLayout({ children }: { children?: ReactNode }) {
       </div>
     </div>
   );
+
+  let pageBody = children ?? <Outlet />;
+  if (isPending) {
+    pageBody = <FullPageLoader label="Loading your salon…" />;
+  } else if (error && !salon) {
+    const signedOut = error instanceof ApiError && error.status === 401;
+    const notStaff = error instanceof ApiError && error.status === 403;
+    pageBody = (
+      <div className="py-20 text-center space-y-3">
+        <h2 className="text-lg font-bold text-ink">
+          {signedOut
+            ? 'Please sign in'
+            : notStaff
+              ? "This account can't manage a salon"
+              : "Couldn't load your salon"}
+        </h2>
+        {signedOut || notStaff ? (
+          <Link to="/admin/login" className="text-sm font-bold text-primary-700 underline">
+            Sign in with a staff or admin account
+          </Link>
+        ) : (
+          <p className="text-sm text-ink-soft">Check your connection and reload the page.</p>
+        )}
+      </div>
+    );
+  } else if (!salon) {
+    pageBody = <CreateSalonPage />;
+  }
 
   return (
     <div className="min-h-screen bg-mist-light flex">
@@ -205,12 +243,26 @@ export function AdminLayout({ children }: { children?: ReactNode }) {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm sm:text-base font-bold text-ink truncate">
-                  {currentSalon.salon_name}
+                  {salonName}
                 </h1>
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Open
-                </span>
+                {salon && (
+                  <span
+                    className={cn(
+                      'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border',
+                      isOpen
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-mist-light text-ink-soft border-mist',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'h-1.5 w-1.5 rounded-full',
+                        isOpen ? 'bg-emerald-500 animate-pulse' : 'bg-ink-soft',
+                      )}
+                    />
+                    {isOpen ? 'Open' : 'Closed'}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-ink-soft hidden sm:block">Queue Management Platform</p>
             </div>
@@ -240,11 +292,11 @@ export function AdminLayout({ children }: { children?: ReactNode }) {
             {/* Barber Profile */}
             <div className="flex items-center gap-2.5 pl-2 sm:pl-3 border-l border-mist">
               <div className="h-9 w-9 rounded-full bg-gradient-to-br from-primary-600 to-primary-800 text-white flex items-center justify-center text-xs font-extrabold shadow-sm">
-                TC
+                {userInitials}
               </div>
               <div className="hidden sm:block text-left leading-tight">
-                <p className="text-xs font-bold text-ink">Tony C.</p>
-                <p className="text-[11px] text-ink-soft">Barber / Owner</p>
+                <p className="text-xs font-bold text-ink">{userName}</p>
+                <p className="text-[11px] text-ink-soft">{currentUser && userRole}</p>
               </div>
             </div>
           </div>
@@ -252,7 +304,7 @@ export function AdminLayout({ children }: { children?: ReactNode }) {
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-fade-in">
-          {children ?? <Outlet />}
+          {pageBody}
         </main>
       </div>
     </div>

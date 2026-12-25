@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { Button, Card, Modal, Input, Textarea, ConfirmDialog, Pagination } from '@/components/ui';
 import {
-  useSalons,
+  useMySalon,
   useSalonServices,
   useAddService,
   useUpdateService,
@@ -18,8 +18,7 @@ import type { ServiceOut } from '@/api';
 import { toast } from 'react-toastify';
 
 export function AdminServicesPage() {
-  const { data: salonsData } = useSalons({ limit: 1 });
-  const salon = salonsData?.items?.[0];
+  const { salon } = useMySalon();
   const currentSalonId = salon?.id || '';
 
   const { data: services = [], isLoading } = useSalonServices(currentSalonId);

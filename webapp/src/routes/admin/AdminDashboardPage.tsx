@@ -11,21 +11,24 @@ import {
 import { Button, Card, StatusBadge } from '@/components/ui';
 import type { TokenStatus } from '@/data/types';
 import {
-  useSalons,
+  useMySalon,
   useStaffQueueDashboard,
   useSalonQueueEntries,
+  useJoinTimes,
   useCallNext,
   useCompleteToken,
 } from '@/hooks/useQueue';
 import { formatRelativeTime } from '@/utils/format';
+import { hourlyJoins } from '@/utils/hourlyJoins';
 
 export function AdminDashboardPage() {
-  const { data: salonsData } = useSalons({ limit: 1 });
-  const salon = salonsData?.items?.[0];
+  const { salon } = useMySalon();
   const currentSalonId = salon?.id || '';
 
   const { data: dashboardState } = useStaffQueueDashboard(currentSalonId);
   const { data: recentEntriesData } = useSalonQueueEntries(currentSalonId, { limit: 10 });
+
+  const { data: joinTimes = [] } = useJoinTimes(currentSalonId);
 
   const callNextMutation = useCallNext();
   const completeMutation = useCompleteToken();
@@ -77,17 +80,8 @@ export function AdminDashboardPage() {
     }
   };
 
-  // Activity chart simulated distribution
-  const hourlyActivity = [
-    { hour: '9 AM', count: 4, height: '40%' },
-    { hour: '10 AM', count: 7, height: '65%' },
-    { hour: '11 AM', count: 9, height: '85%' },
-    { hour: '12 PM', count: 12, height: '100%' },
-    { hour: '1 PM', count: 8, height: '75%' },
-    { hour: '2 PM', count: 6, height: '55%' },
-    { hour: '3 PM', count: 10, height: '90%' },
-    { hour: '4 PM', count: 5, height: '45%' },
-  ];
+  const hourly = hourlyJoins(joinTimes, salon?.opening_time, salon?.closing_time);
+  const busiest = hourly.reduce((best, bar) => (bar.count > best.count ? bar : best));
 
   const recentEntries = recentEntriesData?.items || [];
 
@@ -103,7 +97,7 @@ export function AdminDashboardPage() {
             Overview &amp; Queue Pulse
           </h1>
           <p className="text-xs sm:text-sm text-ink-soft">
-            Live queue telemetry for {salon?.salon_name || 'Sharp & Co. Barbershop'}
+            Live queue telemetry for {salon?.salon_name}
           </p>
         </div>
 
@@ -230,7 +224,7 @@ export function AdminDashboardPage() {
                   <div className="p-3.5 rounded-xl bg-white border border-primary-200/80 flex items-center justify-between text-xs">
                     <div>
                       <span className="text-ink-soft block text-[10px] uppercase font-bold">Service</span>
-                      <span className="font-bold text-ink">{servingToken.service_name || 'Haircut'}</span>
+                      <span className="font-bold text-ink">{servingToken.service_name || 'Service'}</span>
                     </div>
                     <div className="text-right">
                       <span className="text-ink-soft block text-[10px] uppercase font-bold">Target Time</span>
@@ -306,35 +300,34 @@ export function AdminDashboardPage() {
               <div className="flex items-center justify-between pb-4 border-b border-mist">
                 <div>
                   <h3 className="font-bold text-ink text-sm">Customer Flow Today</h3>
-                  <p className="text-xs text-ink-soft">Peak queue volume across business hours</p>
+                  <p className="text-xs text-ink-soft">Customers who joined the queue each hour</p>
                 </div>
                 <span className="text-xs font-semibold text-primary-700 bg-primary-50 px-2.5 py-1 rounded-full border border-primary-200">
-                  Peak at 12 PM
+                  {joinTimes.length} joined today
                 </span>
               </div>
 
               {/* Bar Chart Representation */}
               <div className="h-48 pt-6 flex items-end justify-between gap-2 px-2">
-                {hourlyActivity.map((bar) => (
-                  <div key={bar.hour} className="flex-1 flex flex-col items-center gap-2 group">
-                    <div className="w-full bg-mist-light rounded-t-lg h-36 flex items-end overflow-hidden">
+                {hourly.map((bar, i) => (
+                  <div key={bar.hour} className="flex-1 min-w-0 flex flex-col items-center gap-1 group">
+                    <span className="h-4 text-[10px] font-bold text-ink">{bar.count || ''}</span>
+                    <div className="w-full bg-mist-light rounded-t-lg h-28 flex items-end overflow-hidden">
                       <div
-                        style={{ height: bar.height }}
-                        className="w-full bg-primary-500 group-hover:bg-coral-500 rounded-t-lg transition-all duration-300 relative"
-                      >
-                        <span className="opacity-0 group-hover:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] font-bold bg-ink text-white px-1.5 py-0.5 rounded shadow-xs transition-opacity">
-                          {bar.count}
-                        </span>
-                      </div>
+                        style={{ height: `${busiest.count ? (bar.count / busiest.count) * 100 : 0}%` }}
+                        className="w-full bg-primary-500 group-hover:bg-coral-500 rounded-t-lg transition-all duration-300"
+                      />
                     </div>
-                    <span className="text-[10px] font-semibold text-ink-soft">{bar.hour}</span>
+                    <span className="text-[10px] font-semibold text-ink-soft whitespace-nowrap">{i % Math.ceil(hourly.length / 8) === 0 ? bar.label : '\u00a0'}</span>
                   </div>
                 ))}
               </div>
             </div>
 
             <div className="pt-4 border-t border-mist flex items-center justify-between text-xs text-ink-soft">
-              <span>Busiest window: 11:30 AM &ndash; 1:30 PM</span>
+              <span>
+                {busiest.count ? `Busiest hour: ${busiest.label}` : 'No customers have joined yet today'}
+              </span>
               <Link to="/admin/queue" className="text-primary-700 font-bold hover:underline">
                 View Queue Details &rarr;
               </Link>
@@ -369,7 +362,7 @@ export function AdminDashboardPage() {
                   </span>
                   <div>
                     <p className="font-semibold text-ink">{tok.customer_name}</p>
-                    <p className="text-[11px] text-ink-soft">{tok.service_name || 'Haircut'}</p>
+                    <p className="text-[11px] text-ink-soft">{tok.service_name || 'Service'}</p>
                   </div>
                 </div>
 

@@ -68,6 +68,11 @@ export const salonsApi = {
     return res.data;
   },
 
+  listMySalons: async (): Promise<SalonOut[]> => {
+    const res = await api.get<ApiResponse<SalonOut[]>>('/salons/mine');
+    return res.data;
+  },
+
   getSalon: async (salonId: string): Promise<SalonDetailOut> => {
     const res = await api.get<ApiResponse<SalonDetailOut>>(`/salons/${salonId}`);
     return res.data;
