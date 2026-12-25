@@ -1,4 +1,4 @@
-.PHONY: help dev dev-d dev-down prod prod-d prod-down down build logs logs-api logs-web test-api seed clean shell shell-api
+.PHONY: help dev dev-d dev-down prod prod-d prod-down down build logs logs-api logs-web test-api seed create-admin create-admin-remote clean shell shell-api
 
 # Default target
 .DEFAULT_GOAL := help
@@ -19,6 +19,8 @@ help:
 	@echo "  make logs-web    - Tail WebApp container logs"
 	@echo "  make test-api    - Run API automated test suite inside Docker"
 	@echo "  make seed        - Seed database with default admin, staff, salons, and services"
+	@echo "  make create-admin - Create the first admin in the local dev database"
+	@echo "  make create-admin-remote - Create the first admin in a hosted database (asks for its URL)"
 	@echo "  make shell-api   - Open a shell inside running API container"
 	@echo "  make clean       - Remove containers, images, and volumes"
 
@@ -62,6 +64,12 @@ test-api:
 
 seed:
 	docker compose -f docker-compose.dev.yml exec api python seed.py
+
+create-admin:
+	docker compose -f docker-compose.dev.yml exec api python create_admin.py
+
+create-admin-remote:
+	docker compose -f docker-compose.dev.yml run --rm --build --no-deps --entrypoint python api create_admin.py --remote
 
 shell:
 	docker compose -f docker-compose.dev.yml exec webapp sh

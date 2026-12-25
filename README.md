@@ -44,6 +44,17 @@ To populate default roles, demo salons, services, and accounts (`admin@barberq.c
 make seed
 ```
 
+The demo accounts have public passwords, so only seed a local database. The passwords are listed in `api/seed.py`.
+
+#### Create the first admin of a live site
+Deploy first so the tables exist, then run this with Docker running:
+
+```bash
+make create-admin-remote
+```
+
+It asks for the hosted database's URL, then the new admin's name, email and password. It stops if an admin already exists or the email is already registered. For the local dev database, use `make create-admin`.
+
 ---
 
 ### 3. Run Automated Tests
@@ -87,6 +98,8 @@ make prod-down
 | `make logs-web` | Tail logs from WebApp container |
 | `make test-api` | Run Pytest automated test suite in container |
 | `make seed` | Seed database with default admin, staff, demo salons, and services |
+| `make create-admin` | Create the first admin in the local dev database |
+| `make create-admin-remote` | Create the first admin in a hosted database |
 | `make shell-api` | Open interactive shell inside running API container |
 | `make clean` | Stop and remove containers, networks, and persistent volumes |
 | `make help` | Display available commands |
