@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from '@tanstack/react-router';
-import { Lock, Mail, Store, Sparkles } from 'lucide-react';
+import { Lock, Mail, Store } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { Logo } from '@/components/brand/Logo';
 import { useLogin } from '@/hooks/useQueue';
@@ -8,8 +8,8 @@ import { toast } from 'react-toastify';
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('staff@barberq.com');
-  const [password, setPassword] = useState('StaffPass123!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const loginMutation = useLogin();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -28,18 +28,6 @@ export function AdminLoginPage() {
       navigate({ to: '/admin/dashboard' });
     } catch {
       // toast in mutation
-    }
-  };
-
-  const handleQuickFill = (role: 'staff' | 'admin') => {
-    if (role === 'staff') {
-      setEmail('staff@barberq.com');
-      setPassword('StaffPass123!');
-      toast.info('Loaded credentials for Shop Staff (Tony Barber)');
-    } else {
-      setEmail('admin@barberq.com');
-      setPassword('AdminPass123!');
-      toast.info('Loaded credentials for Platform Admin');
     }
   };
 
@@ -81,7 +69,7 @@ export function AdminLoginPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="staff@barberq.com"
+              placeholder="you@example.com"
               leftIcon={<Mail className="h-4 w-4 text-ink-soft" />}
               required
             />
@@ -106,34 +94,6 @@ export function AdminLoginPage() {
               Sign In to Console &rarr;
             </Button>
           </form>
-
-          {/* Quick autofill demo credentials */}
-          <div className="pt-4 border-t border-mist space-y-2 text-xs">
-            <p className="text-[11px] font-bold text-ink-soft flex items-center gap-1.5 uppercase tracking-wide">
-              <Sparkles className="h-3.5 w-3.5 text-gold-500" />
-              Demo Staff Credentials:
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => handleQuickFill('staff')}
-                className="text-xs font-semibold"
-              >
-                Staff (Tony)
-              </Button>
-              <Button
-                type="button"
-                variant="subtle"
-                size="sm"
-                onClick={() => handleQuickFill('admin')}
-                className="text-xs font-semibold"
-              >
-                Platform Admin
-              </Button>
-            </div>
-          </div>
         </div>
 
         <div className="text-center text-xs text-primary-100">

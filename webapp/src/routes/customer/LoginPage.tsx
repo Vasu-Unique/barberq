@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Mail, Lock, Sparkles, User, Phone } from 'lucide-react';
+import { Mail, Lock, User, Phone } from 'lucide-react';
 import { Button, Card, Input } from '@/components/ui';
 import { Logo } from '@/components/brand/Logo';
 import { useLogin, useRegister } from '@/hooks/useQueue';
@@ -10,9 +10,9 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [isRegister, setIsRegister] = useState(false);
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('customer@barberq.com');
-  const [password, setPassword] = useState('UserPass123!');
-  const [phone, setPhone] = useState('+1 (647) 555-0101');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
 
   const loginMutation = useLogin();
   const registerMutation = useRegister();
@@ -50,17 +50,6 @@ export function LoginPage() {
       } catch {
         // handled in mutation
       }
-    }
-  };
-
-  const handleQuickDemo = (role: 'customer' | 'barber') => {
-    if (role === 'customer') {
-      setEmail('customer@barberq.com');
-      setPassword('UserPass123!');
-      setIsRegister(false);
-      toast.info('Loaded demo customer credentials');
-    } else {
-      navigate({ to: '/admin/login' });
     }
   };
 
@@ -151,34 +140,6 @@ export function LoginPage() {
             {isRegister ? 'Create Account' : 'Sign In'} &rarr;
           </Button>
         </form>
-
-        {/* Demo Fast Login */}
-        <div className="pt-4 border-t border-mist space-y-2">
-          <p className="text-[11px] font-bold text-ink-soft flex items-center gap-1.5 uppercase tracking-wide">
-            <Sparkles className="h-3.5 w-3.5 text-gold-500" />
-            Instant Demo Sign In:
-          </p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => handleQuickDemo('customer')}
-              className="text-xs font-semibold"
-            >
-              Demo Customer
-            </Button>
-            <Button
-              type="button"
-              variant="subtle"
-              size="sm"
-              onClick={() => handleQuickDemo('barber')}
-              className="text-xs font-semibold"
-            >
-              Barber Admin &rarr;
-            </Button>
-          </div>
-        </div>
       </Card>
 
       <div className="text-center text-xs text-ink-soft">
