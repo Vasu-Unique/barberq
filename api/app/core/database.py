@@ -1,4 +1,5 @@
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
+from uuid import uuid4
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -8,12 +9,26 @@ from sqlalchemy.orm import DeclarativeBase
 from app.core.config import settings
 
 
+# Vercel runs many short-lived instances, usually behind a transaction pooler that
+# hands each transaction a different server connection. Keep pools small and do
+# not reuse prepared statements across transactions.
+connect_args: dict[str, Any] = (
+    {
+        "statement_cache_size": 0,
+        "prepared_statement_cache_size": 0,
+        "prepared_statement_name_func": lambda: f"__asyncpg_{uuid4()}__",
+    }
+    if settings.VERCEL
+    else {}
+)
+
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    pool_size=2 if settings.VERCEL else 10,
+    max_overflow=3 if settings.VERCEL else 20,
+    connect_args=connect_args,
 )
 
 async_session_maker = async_sessionmaker(
