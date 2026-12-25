@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
-from sqlalchemy import desc, func, select, and_, or_, cast, String
+from sqlalchemy import Row, desc, func, select, and_, or_, cast, String
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -262,6 +262,28 @@ class QueueRepository:
         )
         result = await self.db.execute(stmt)
         return result.scalar_one()
+
+    async def list_active_entries_today(
+        self, salon_ids: Sequence[uuid.UUID]
+    ) -> Sequence[Row]:
+        """Today's unfinished entries for several salons, in token order."""
+        stmt = (
+            select(
+                QueueSession.salon_id,
+                QueueEntry.status,
+                QueueEntry.estimated_duration,
+                QueueEntry.started_at,
+            )
+            .join(QueueSession, QueueEntry.session_id == QueueSession.id)
+            .where(
+                QueueSession.salon_id.in_(salon_ids),
+                QueueSession.session_date == datetime.now(timezone.utc).date(),
+                QueueEntry.status.in_(["SERVING", "CALLED", "WAITING"]),
+            )
+            .order_by(QueueEntry.token_number.asc())
+        )
+        result = await self.db.execute(stmt)
+        return result.all()
 
     async def list_join_times(self, session_id: uuid.UUID) -> Sequence[datetime]:
         stmt = (

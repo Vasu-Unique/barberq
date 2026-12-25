@@ -1,6 +1,8 @@
-import { api } from './client';
+import { api, getStoredAccessToken } from './client';
+import { guestHeaders, guestTokenIds, saveGuestToken } from './guestTokens';
 import type {
   ApiResponse,
+  JoinedTokenOut,
   PaginatedResponse,
   QueueStateOut,
   QueueTokenOut,
@@ -38,28 +40,43 @@ export const queuesApi = {
     salonId: string,
     payload: JoinQueuePayload
   ): Promise<QueueTokenOut> => {
-    const res = await api.post<ApiResponse<QueueTokenOut>>(
+    const res = await api.post<ApiResponse<JoinedTokenOut>>(
       `/queues/join/${salonId}`,
       payload
     );
+    if (res.data.guest_key) saveGuestToken(res.data.id, res.data.guest_key);
     return res.data;
   },
 
   getMyQueue: async (): Promise<QueueTokenOut[]> => {
-    const res = await api.get<ApiResponse<QueueTokenOut[]>>('/queues/my-queue');
-    return res.data;
+    const [account, guest] = await Promise.all([
+      getStoredAccessToken()
+        ? api.get<ApiResponse<QueueTokenOut[]>>('/queues/my-queue').then((res) => res.data)
+        : [],
+      Promise.all(
+        guestTokenIds().map((id) => queuesApi.getTokenDetails(id).catch(() => null))
+      ),
+    ]);
+    const active = guest.filter(
+      (t): t is QueueTokenOut => t !== null && ['WAITING', 'CALLED', 'SERVING'].includes(t.status)
+    );
+    return [...account, ...active];
   },
 
   getTokenDetails: async (entryId: string): Promise<QueueTokenOut> => {
     const res = await api.get<ApiResponse<QueueTokenOut>>(
-      `/queues/token/${entryId}`
+      `/queues/token/${entryId}`,
+      undefined,
+      { headers: guestHeaders(entryId) }
     );
     return res.data;
   },
 
   cancelToken: async (entryId: string): Promise<QueueTokenOut> => {
     const res = await api.patch<ApiResponse<QueueTokenOut>>(
-      `/queues/${entryId}/cancel`
+      `/queues/${entryId}/cancel`,
+      undefined,
+      { headers: guestHeaders(entryId) }
     );
     return res.data;
   },

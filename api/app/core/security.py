@@ -1,5 +1,7 @@
 import hashlib
+import hmac
 import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 import bcrypt
@@ -69,3 +71,15 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
         return payload
     except jwt.PyJWTError:
         return None
+
+
+def create_guest_key(entry_id: uuid.UUID) -> str:
+    """Proves that a guest is the one who booked a token. Entry IDs can't do that:
+    they are sent to everyone following a salon's queue."""
+    return hmac.new(
+        settings.JWT_SECRET.encode(), f"guest-token:{entry_id}".encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def verify_guest_key(entry_id: uuid.UUID, key: Optional[str]) -> bool:
+    return bool(key) and hmac.compare_digest(create_guest_key(entry_id).encode(), key.encode())

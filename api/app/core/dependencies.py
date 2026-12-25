@@ -64,6 +64,15 @@ async def get_optional_current_user(
         return None
 
 
+async def get_user_or_guest(
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> Optional[User]:
+    """None for guests. A bad token is still an error, so that an expired sign-in
+    gets refreshed instead of silently turning the customer into a guest."""
+    return await get_current_user(token, db) if token else None
+
+
 def get_client_ip(request: Request) -> Optional[str]:
     # Support reverse proxy headers if available
     forwarded = request.headers.get("X-Forwarded-For")

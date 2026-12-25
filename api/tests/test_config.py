@@ -19,6 +19,13 @@ def make(**values) -> Settings:
         ),
         ("postgresql://u:p@db:5432/barberq", "postgresql+asyncpg://u:p@db:5432/barberq"),
         ("postgresql+asyncpg://u:p@db/barberq", "postgresql+asyncpg://u:p@db/barberq"),
+        # Pasted with quotes or spaces, or written for another driver
+        (" 'postgresql://u:p@db/barberq' ", "postgresql+asyncpg://u:p@db/barberq"),
+        (
+            "postgresql+asyncpg://u:p@db/barberq?sslmode=require",
+            "postgresql+asyncpg://u:p@db/barberq?ssl=require",
+        ),
+        ("postgresql+psycopg2://u:p@db/barberq", "postgresql+asyncpg://u:p@db/barberq"),
     ],
 )
 def test_database_url_uses_asyncpg(given, expected):

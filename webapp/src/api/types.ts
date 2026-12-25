@@ -73,6 +73,12 @@ export interface SalonOut {
   operating_hours?: OperatingHoursOut[];
 }
 
+export interface SalonListItemOut extends SalonOut {
+  services: ServiceOut[];
+  waiting_count: number;
+  estimated_wait_minutes: number;
+}
+
 export interface SalonDetailOut extends SalonOut {
   services: ServiceOut[];
   operating_hours: OperatingHoursOut[];
@@ -85,6 +91,10 @@ export type QueueTokenStatus =
   | 'COMPLETED'
   | 'CANCELLED'
   | 'SKIPPED';
+
+export interface JoinedTokenOut extends QueueTokenOut {
+  guest_key: string | null;
+}
 
 export interface QueueTokenOut {
   id: string;

@@ -203,7 +203,7 @@ export function QueuePage() {
               <span className="text-xs uppercase tracking-wider font-bold text-primary-200">
                 Digital Queue Token
               </span>
-              <h2 className="text-xl font-bold mt-0.5">{salon?.salon_name || 'Barbershop'}</h2>
+              <h2 className="text-xl font-bold mt-0.5 text-white">{salon?.salon_name || 'Barbershop'}</h2>
               <p className="text-xs text-primary-100/80">{salon?.address || ''}</p>
             </div>
             <div className="text-right">

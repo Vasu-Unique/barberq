@@ -1,6 +1,6 @@
 import math
 import uuid
-from typing import List, Optional
+from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,17 +10,25 @@ from app.core.permissions import require_staff, verify_salon_staff_access
 from app.models.user import User
 from app.repositories.salon_repository import SalonRepository
 from app.schemas.common import ApiResponse, PaginatedResponse
-from app.schemas.salon import SalonCreate, SalonDetailOut, SalonOut, SalonUpdate
+from app.schemas.salon import (
+    SalonCreate,
+    SalonDetailOut,
+    SalonListItemOut,
+    SalonOut,
+    SalonUpdate,
+)
 from app.services.salon_service import SalonService
 
 router = APIRouter(prefix="/salons", tags=["Salons"])
 
 
-@router.get("/", response_model=ApiResponse[PaginatedResponse[SalonOut]])
+@router.get("/", response_model=ApiResponse[PaginatedResponse[SalonListItemOut]])
 async def list_salons(
-    search: Optional[str] = Query(None, description="Search by name, address, or description"),
+    search: Optional[str] = Query(None, description="Search by name, address, city, or description"),
     city: Optional[str] = Query(None, description="Filter by city"),
     is_active: Optional[bool] = Query(True, description="Filter by active status"),
+    sort: Literal["name", "wait"] = Query("name", description="Alphabetical, or shortest wait first"),
+    max_wait: Optional[int] = Query(None, ge=0, description="Longest estimated wait, in minutes"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db, scope="function"),
@@ -30,12 +38,14 @@ async def list_salons(
         search=search,
         city=city,
         is_active=is_active,
+        sort=sort,
+        max_wait=max_wait,
         page=page,
         limit=limit,
     )
     return ApiResponse(
         data=PaginatedResponse(
-            items=[SalonOut.model_validate(s) for s in items],
+            items=items,
             total=total,
             page=page,
             limit=limit,
@@ -44,7 +54,12 @@ async def list_salons(
     )
 
 
-# Declared before /{salon_id}, which would otherwise match "mine"
+# These fixed paths come before /{salon_id}, which would otherwise match them
+@router.get("/cities", response_model=ApiResponse[List[str]])
+async def list_cities(db: AsyncSession = Depends(get_db, scope="function")):
+    return ApiResponse(data=await SalonRepository(db).list_cities())
+
+
 @router.get("/mine", response_model=ApiResponse[List[SalonOut]])
 async def list_my_salons(
     current_user: User = Depends(require_staff),

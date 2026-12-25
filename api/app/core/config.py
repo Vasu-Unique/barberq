@@ -54,15 +54,16 @@ class Settings(BaseSettings):
     @field_validator("DATABASE_URL")
     @classmethod
     def use_asyncpg_driver(cls, v: str) -> str:
-        """Accept the postgres:// URLs that hosted providers hand out.
+        """Accept the Postgres URLs that hosted providers hand out.
 
         asyncpg takes `ssl` instead of libpq's `sslmode` and rejects other libpq
         options such as `channel_binding`, so only the SSL mode is carried over.
         """
+        v = v.strip().strip("'\"").strip()  # Easily picked up when pasting
         url = make_url(v)
-        if url.drivername not in ("postgres", "postgresql"):
+        if url.drivername.split("+")[0] not in ("postgres", "postgresql"):
             return v
-        sslmode = url.query.get("sslmode")
+        sslmode = url.query.get("sslmode") or url.query.get("ssl")
         url = url.set(
             drivername="postgresql+asyncpg",
             query={"ssl": sslmode} if sslmode else {},

@@ -62,7 +62,7 @@ export function MyTokenPage() {
         </span>
         <h1 className="text-3xl font-black text-ink">Track My Token</h1>
         <p className="text-sm text-ink-soft">
-          Check your active tokens and view live queue wait times in real-time.
+          Tokens you booked on this device or with your account, with live wait times.
         </p>
       </div>
 

@@ -1,24 +1,27 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
   Search,
   MapPin,
   Clock,
-  Star,
   Filter,
   Ticket,
   Store,
 } from 'lucide-react';
 import { Button, Card, Input, Modal, Pagination, SkeletonCard } from '@/components/ui';
-import { useSalons, useJoinQueue } from '@/hooks/useQueue';
+import { SalonPhoto } from '@/components/SalonPhoto';
+import { useSalons, useSalonCities, useJoinQueue } from '@/hooks/useQueue';
 import type { SalonOut, ServiceOut } from '@/api';
+import { formatTimeOfDay } from '@/utils/format';
 import { toast } from 'react-toastify';
+
+const SHORT_WAIT_MINUTES = 15;
 
 export function SalonsPage() {
   const [search, setSearch] = useState('');
   const [selectedCity, setSelectedCity] = useState('all');
-  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'open' | 'short-wait'>('all');
-  const [sortBy, setSortBy] = useState<'rating' | 'wait' | 'name'>('rating');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'short-wait'>('all');
+  const [sortBy, setSortBy] = useState<'wait' | 'name'>('wait');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(6);
 
@@ -32,8 +35,10 @@ export function SalonsPage() {
     city: selectedCity === 'all' ? undefined : selectedCity,
     page,
     limit,
-    is_active: availabilityFilter === 'open' ? true : undefined,
+    sort: sortBy,
+    max_wait: availabilityFilter === 'short-wait' ? SHORT_WAIT_MINUTES : undefined,
   });
+  const { data: cities = [] } = useSalonCities();
 
   const joinQueueMutation = useJoinQueue();
 
@@ -44,40 +49,9 @@ export function SalonsPage() {
   const [selectedServiceId, setSelectedServiceId] = useState('');
   const [joinSuccessTokenId, setJoinSuccessTokenId] = useState<string | null>(null);
 
-  const rawSalons = useMemo(() => salonsData?.items || [], [salonsData?.items]);
+  const salons = salonsData?.items || [];
   const totalSalons = salonsData?.total || 0;
   const totalPages = salonsData?.total_pages || 1;
-
-  // Process salons for display
-  const processedSalons = useMemo(() => {
-    return rawSalons
-      .map((salon) => {
-        const services = salon.services || [];
-        const waitMinutes = Math.min(60, Math.max(5, services.length * 10));
-        const rating = 4.8;
-        const reviewCount = 142;
-        const name = salon.salon_name;
-        const imageUrl =
-          salon.logo_url ||
-          'https://images.pexels.com/photos/1813947/pexels-photo-1813947.jpeg?auto=compress&cs=tinysrgb&w=800';
-
-        return {
-          ...salon,
-          name,
-          imageUrl,
-          rating,
-          reviewCount,
-          waitMinutes,
-          waitingCount: Math.floor(waitMinutes / 20),
-          isOpen: salon.is_active,
-        };
-      })
-      .sort((a, b) => {
-        if (sortBy === 'rating') return b.rating - a.rating;
-        if (sortBy === 'wait') return a.waitMinutes - b.waitMinutes;
-        return a.name.localeCompare(b.name);
-      });
-  }, [rawSalons, sortBy]);
 
   // Handle Quick Join Submit
   const handleJoinSubmit = async (e: React.FormEvent) => {
@@ -132,14 +106,14 @@ export function SalonsPage() {
           </span>
           <h1 className="text-3xl font-black text-ink mt-2">Find a Barbershop</h1>
           <p className="text-sm text-ink-soft mt-1">
-            Browse verified salons, check live wait times, and step into the digital queue.
+            Browse salons, check live wait times, and step into the digital queue.
           </p>
         </div>
 
         {/* Total Salons active counter */}
         <div className="flex items-center gap-2 text-xs font-semibold text-ink-soft bg-white px-3.5 py-2 rounded-xl border border-mist shadow-xs">
           <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>{totalSalons} Partner Salons Registered</span>
+          <span>{totalSalons} {totalSalons === 1 ? 'salon' : 'salons'}</span>
         </div>
       </div>
 
@@ -172,8 +146,11 @@ export function SalonsPage() {
               className="w-full py-2.5 px-3 rounded-btn border border-mist text-sm text-ink bg-white focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none"
             >
               <option value="all">All Cities</option>
-              <option value="Toronto">Toronto</option>
-              <option value="Mississauga">Mississauga</option>
+              {cities.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -181,10 +158,12 @@ export function SalonsPage() {
           <div>
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'rating' | 'wait' | 'name')}
+              onChange={(e) => {
+                setSortBy(e.target.value as 'wait' | 'name');
+                setPage(1);
+              }}
               className="w-full py-2.5 px-3 rounded-btn border border-mist text-sm text-ink bg-white focus:border-primary-500 focus:ring-1 focus:ring-primary-500 outline-none"
             >
-              <option value="rating">Sort: Highest Rated</option>
               <option value="wait">Sort: Shortest Wait</option>
               <option value="name">Sort: Alphabetical</option>
             </select>
@@ -212,19 +191,6 @@ export function SalonsPage() {
           </button>
           <button
             onClick={() => {
-              setAvailabilityFilter('open');
-              setPage(1);
-            }}
-            className={`px-3 py-1 rounded-full font-semibold transition-all ${
-              availabilityFilter === 'open'
-                ? 'bg-primary-600 text-white shadow-xs'
-                : 'bg-mist-light text-ink hover:bg-mist'
-            }`}
-          >
-            Open Now
-          </button>
-          <button
-            onClick={() => {
               setAvailabilityFilter('short-wait');
               setPage(1);
             }}
@@ -234,7 +200,7 @@ export function SalonsPage() {
                 : 'bg-mist-light text-ink hover:bg-mist'
             }`}
           >
-            ⚡ Short Wait
+            ⚡ {SHORT_WAIT_MINUTES} min or less
           </button>
           {isFetching && (
             <span className="text-xs text-primary-600 animate-pulse ml-auto">Updating...</span>
@@ -249,7 +215,7 @@ export function SalonsPage() {
           <SkeletonCard />
           <SkeletonCard />
         </div>
-      ) : processedSalons.length === 0 ? (
+      ) : salons.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-2xl border border-mist">
           <Store className="h-12 w-12 mx-auto text-ink-soft/40 mb-3" />
           <h3 className="text-lg font-bold text-ink">No salons found</h3>
@@ -271,7 +237,7 @@ export function SalonsPage() {
       ) : (
         <div className="space-y-6">
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {processedSalons.map((salon) => (
+            {salons.map((salon) => (
               <Card
                 key={salon.id}
                 hover
@@ -280,19 +246,11 @@ export function SalonsPage() {
                 <div>
                   {/* Image Cover */}
                   <div className="relative h-48 w-full bg-mist overflow-hidden group">
-                    <img
-                      src={salon.imageUrl}
-                      alt={salon.name}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    <SalonPhoto
+                      src={salon.logo_url}
+                      alt={salon.salon_name}
+                      className="transition-transform duration-500 group-hover:scale-105"
                     />
-                    <div className="absolute top-3 right-3 flex items-center gap-1.5">
-                      <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-white/95 backdrop-blur-md text-ink shadow-sm flex items-center gap-1">
-                        <Star className="h-3.5 w-3.5 text-gold-500 fill-gold-500" />
-                        {salon.rating}
-                        <span className="text-[10px] text-ink-soft font-normal">({salon.reviewCount})</span>
-                      </span>
-                    </div>
-
                     <div className="absolute bottom-3 left-3 flex items-center gap-2">
                       <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-ink/80 text-white backdrop-blur-sm">
                         {salon.city}
@@ -307,7 +265,7 @@ export function SalonsPage() {
                   <div className="p-5">
                     <h3 className="text-lg font-bold text-ink hover:text-primary-600 transition-colors">
                       <Link to="/salon/$id" params={{ id: salon.id }}>
-                        {salon.name}
+                        {salon.salon_name}
                       </Link>
                     </h3>
 
@@ -318,7 +276,7 @@ export function SalonsPage() {
 
                     <p className="text-xs text-ink-soft flex items-center gap-1.5 mt-1">
                       <Clock className="h-3.5 w-3.5 text-ink-soft shrink-0" />
-                      <span>Open {salon.opening_time} &ndash; {salon.closing_time}</span>
+                      <span>Open {formatTimeOfDay(salon.opening_time)} &ndash; {formatTimeOfDay(salon.closing_time)}</span>
                     </p>
 
                     {/* Live Queue Box */}
@@ -328,7 +286,7 @@ export function SalonsPage() {
                           Waiting in line
                         </span>
                         <span className="text-lg font-black text-primary-900">
-                          {salon.waitingCount} customers
+                          {salon.waiting_count} {salon.waiting_count === 1 ? 'customer' : 'customers'}
                         </span>
                       </div>
 
@@ -337,7 +295,7 @@ export function SalonsPage() {
                           Est. Wait
                         </span>
                         <span className="text-lg font-black text-coral-600 font-mono">
-                          {salon.waitMinutes > 0 ? `~${salon.waitMinutes}m` : 'No wait!'}
+                          {salon.estimated_wait_minutes > 0 ? `~${salon.estimated_wait_minutes}m` : 'No wait!'}
                         </span>
                       </div>
                     </div>
@@ -373,9 +331,10 @@ export function SalonsPage() {
                     size="sm"
                     className="flex-1 justify-center text-xs font-bold bg-coral-500 hover:bg-coral-600 text-white shadow-sm"
                     onClick={() => openJoinModal(salon)}
+                    disabled={salon.services.length === 0}
                     leftIcon={<Ticket className="h-3.5 w-3.5" />}
                   >
-                    Join Queue
+                    {salon.services.length === 0 ? 'No services yet' : 'Join Queue'}
                   </Button>
                 </div>
               </Card>
@@ -463,7 +422,7 @@ export function SalonsPage() {
               />
 
               <Input
-                label="Mobile Phone (for live SMS alerts)"
+                label="Mobile Phone"
                 placeholder="e.g. +1 (416) 555-0199"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}

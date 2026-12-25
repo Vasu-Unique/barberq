@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -34,14 +34,15 @@ class SalonRepository:
         city: Optional[str] = None,
         is_active: Optional[bool] = None,
         offset: int = 0,
-        limit: int = 20,
+        limit: Optional[int] = 20,
     ) -> Sequence[Salon]:
-        stmt = select(Salon)
+        stmt = select(Salon).options(selectinload(Salon.services))
         if search:
             stmt = stmt.where(
                 (Salon.salon_name.ilike(f"%{search}%"))
                 | (Salon.description.ilike(f"%{search}%"))
                 | (Salon.address.ilike(f"%{search}%"))
+                | (Salon.city.ilike(f"%{search}%"))
             )
         if city:
             stmt = stmt.where(Salon.city.ilike(f"%{city}%"))
@@ -51,6 +52,17 @@ class SalonRepository:
         stmt = stmt.order_by(Salon.salon_name.asc()).offset(offset).limit(limit)
         result = await self.db.execute(stmt)
         return result.scalars().all()
+
+    async def list_cities(self) -> List[str]:
+        """Cities with an active salon, ignoring differences in case and spacing."""
+        result = await self.db.execute(
+            select(Salon.city).where(Salon.is_active.is_(True)).order_by(Salon.created_at.asc())
+        )
+        cities: Dict[str, str] = {}
+        for city in result.scalars():
+            if city.strip():
+                cities.setdefault(city.strip().lower(), city.strip())
+        return [cities[key] for key in sorted(cities)]
 
     async def list_managed_salons(
         self, user_id: Optional[uuid.UUID] = None
@@ -77,6 +89,7 @@ class SalonRepository:
                 (Salon.salon_name.ilike(f"%{search}%"))
                 | (Salon.description.ilike(f"%{search}%"))
                 | (Salon.address.ilike(f"%{search}%"))
+                | (Salon.city.ilike(f"%{search}%"))
             )
         if city:
             stmt = stmt.where(Salon.city.ilike(f"%{city}%"))

@@ -7,8 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class QueueJoinRequest(BaseModel):
     service_id: uuid.UUID
-    customer_name: Optional[str] = None
-    customer_phone: Optional[str] = None
+    # Both are required from guests, and default to the account's otherwise
+    customer_name: Optional[str] = Field(None, max_length=255)
+    customer_phone: Optional[str] = Field(None, max_length=50)
 
 
 class WalkInRequest(BaseModel):
@@ -40,6 +41,10 @@ class QueueTokenOut(BaseModel):
     estimated_wait_minutes: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class JoinedTokenOut(QueueTokenOut):
+    guest_key: Optional[str] = None  # Only for guests: send as X-Guest-Key
 
 
 class EstimatedWaitOut(BaseModel):

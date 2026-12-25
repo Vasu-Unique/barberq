@@ -66,12 +66,14 @@ export class ApiError extends Error {
   }
 }
 
-let isRefreshing = false;
-let refreshSubscribers: ((token: string) => void)[] = [];
+let refreshing: Promise<string | null> | null = null;
 
-function onRefreshed(token: string) {
-  refreshSubscribers.forEach((cb) => cb(token));
-  refreshSubscribers = [];
+/** Requests that fail together share one refresh, whether or not it succeeds. */
+function refreshOnce(): Promise<string | null> {
+  refreshing ??= tryRefreshToken().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
 }
 
 async function tryRefreshToken(): Promise<string | null> {
@@ -152,34 +154,20 @@ export async function request<T = unknown>(
     throw new ApiError(errMsg, 0);
   }
 
-  // Handle 401 Unauthorized - try token refresh once
-  if (response.status === 401 && !skipAuth && !endpoint.includes('/auth/')) {
-    if (!isRefreshing) {
-      isRefreshing = true;
-      const newToken = await tryRefreshToken();
-      isRefreshing = false;
-      if (newToken) {
-        onRefreshed(newToken);
-        // Retry current request with new token
-        reqHeaders['Authorization'] = `Bearer ${newToken}`;
-        response = await fetch(url, {
-          ...rest,
-          headers: reqHeaders,
-        });
-      }
+  // Handle 401 Unauthorized - refresh the sign-in and retry once. If it can't be
+  // refreshed, retry signed out, since some endpoints also serve guests.
+  if (
+    response.status === 401 &&
+    reqHeaders['Authorization'] &&
+    !endpoint.includes('/auth/')
+  ) {
+    const newToken = await refreshOnce();
+    if (newToken) {
+      reqHeaders['Authorization'] = `Bearer ${newToken}`;
     } else {
-      // Wait for refresh to complete
-      const retryToken = await new Promise<string | null>((resolve) => {
-        refreshSubscribers.push(resolve);
-      });
-      if (retryToken) {
-        reqHeaders['Authorization'] = `Bearer ${retryToken}`;
-        response = await fetch(url, {
-          ...rest,
-          headers: reqHeaders,
-        });
-      }
+      delete reqHeaders['Authorization'];
     }
+    response = await fetch(url, { ...rest, headers: reqHeaders });
   }
 
   let resultData: Record<string, unknown> | string | null = null;

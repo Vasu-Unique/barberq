@@ -1,4 +1,5 @@
 import uuid
+from collections import defaultdict
 from typing import List, Optional, Sequence, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,16 +12,19 @@ from app.models.operating_hours import OperatingHours
 from app.models.salon import Salon
 from app.models.salon_member import SalonMember
 from app.models.service import Service
+from app.repositories.queue_repository import QueueRepository
 from app.repositories.salon_repository import SalonRepository
 from app.repositories.user_repository import UserRepository
-from app.schemas.salon import SalonCreate, SalonUpdate
-from app.schemas.service import ServiceCreate, ServiceUpdate
+from app.schemas.salon import SalonCreate, SalonListItemOut, SalonOut, SalonUpdate
+from app.schemas.service import ServiceCreate, ServiceOut, ServiceUpdate
+from app.services.queue_service import remaining_minutes
 
 
 class SalonService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.salon_repo = SalonRepository(db)
+        self.queue_repo = QueueRepository(db)
         self.user_repo = UserRepository(db)
 
     async def create_salon(self, owner_id: uuid.UUID, data: SalonCreate) -> Salon:
@@ -70,23 +74,58 @@ class SalonService:
         search: Optional[str] = None,
         city: Optional[str] = None,
         is_active: Optional[bool] = None,
+        sort: str = "name",
+        max_wait: Optional[int] = None,
         page: int = 1,
         limit: int = 20,
-    ) -> Tuple[Sequence[Salon], int]:
+    ) -> Tuple[List[SalonListItemOut], int]:
+        filters = {"search": search, "city": city, "is_active": is_active}
         offset = (page - 1) * limit
-        items = await self.salon_repo.list_salons(
-            search=search,
-            city=city,
-            is_active=is_active,
-            offset=offset,
-            limit=limit,
-        )
-        total = await self.salon_repo.count_salons(
-            search=search,
-            city=city,
-            is_active=is_active,
-        )
-        return items, total
+
+        if sort == "name" and max_wait is None:
+            salons = await self.salon_repo.list_salons(**filters, offset=offset, limit=limit)
+            total = await self.salon_repo.count_salons(**filters)
+            return await self._with_waits(salons), total
+
+        # Waits aren't stored, so ordering or filtering by them needs every match
+        salons = await self.salon_repo.list_salons(**filters, limit=None)
+        items = await self._with_waits(salons)
+        if max_wait is not None:
+            items = [i for i in items if i.services and i.estimated_wait_minutes <= max_wait]
+        if sort == "wait":
+            # Salons nobody can join yet go last; ties stay in name order
+            items.sort(key=lambda i: (not i.services, i.estimated_wait_minutes))
+        return items[offset : offset + limit], len(items)
+
+    async def _with_waits(self, salons: Sequence[Salon]) -> List[SalonListItemOut]:
+        entries = defaultdict(list)
+        if salons:
+            for row in await self.queue_repo.list_active_entries_today([s.id for s in salons]):
+                entries[row.salon_id].append(row)
+
+        items = []
+        for salon in salons:
+            waiting = [e for e in entries[salon.id] if e.status == "WAITING"]
+            # Same choice of active customer as QueueService.get_queue_state
+            active = next((e for e in entries[salon.id] if e.status == "SERVING"), None) or next(
+                (e for e in entries[salon.id] if e.status == "CALLED"), None
+            )
+            wait = sum(e.estimated_duration for e in waiting)
+            if active:
+                wait += remaining_minutes(
+                    active.status, active.estimated_duration, active.started_at
+                )
+            items.append(
+                SalonListItemOut(
+                    **SalonOut.model_validate(salon).model_dump(),
+                    services=[
+                        ServiceOut.model_validate(s) for s in salon.services if s.is_available
+                    ],
+                    waiting_count=len(waiting),
+                    estimated_wait_minutes=wait,
+                )
+            )
+        return items
 
     async def update_salon(
         self, salon_id: uuid.UUID, data: SalonUpdate

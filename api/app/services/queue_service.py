@@ -11,6 +11,7 @@ from app.core.exceptions import (
     ForbiddenException,
     NotFoundException,
 )
+from app.core.security import create_guest_key, verify_guest_key
 from app.models.queue_entry import QueueEntry
 from app.models.queue_session import QueueSession
 from app.models.salon import Salon
@@ -19,6 +20,7 @@ from app.repositories.queue_repository import QueueRepository
 from app.repositories.salon_repository import SalonRepository
 from app.schemas.queue import (
     EstimatedWaitOut,
+    JoinedTokenOut,
     QueueJoinRequest,
     QueueStateOut,
     QueueTokenOut,
@@ -27,6 +29,23 @@ from app.schemas.queue import (
 from app.services.notification_service import NotificationService
 from app.websocket.events import QueueEvents
 from app.websocket.manager import ws_manager
+
+
+def remaining_minutes(
+    status: str, estimated_duration: int, started_at: Optional[datetime]
+) -> int:
+    """Minutes left for the customer in the chair, or called to it."""
+    if status != "SERVING" or not started_at:
+        return estimated_duration
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
+    elapsed = (datetime.now(timezone.utc) - started_at).total_seconds() / 60.0
+    return max(0, math.ceil(estimated_duration - elapsed))
+
+
+def phone_digits(phone: Optional[str]) -> str:
+    """Last 10 digits, so a number matches with or without its country code."""
+    return "".join(c for c in phone or "" if c.isdigit())[-10:]
 
 
 class QueueService:
@@ -48,15 +67,13 @@ class QueueService:
         waiting_entries: List[QueueEntry],
     ) -> Tuple[int, int]:
         """Returns (people_ahead, estimated_wait_minutes)."""
-        now = datetime.now(timezone.utc)
         serving_remaining = 0
-
-        if serving_entry and serving_entry.status == "SERVING" and serving_entry.started_at:
-            started = serving_entry.started_at
-            if started.tzinfo is None:
-                started = started.replace(tzinfo=timezone.utc)
-            elapsed = (now - started).total_seconds() / 60.0
-            serving_remaining = max(0, int(math.ceil(serving_entry.estimated_duration - elapsed)))
+        if serving_entry:
+            serving_remaining = remaining_minutes(
+                serving_entry.status,
+                serving_entry.estimated_duration,
+                serving_entry.started_at,
+            )
 
         # Find position among waiting entries
         people_ahead = 0
@@ -68,7 +85,7 @@ class QueueService:
             people_ahead += 1
             sum_ahead_duration += entry.estimated_duration
 
-        total_wait = (serving_remaining if serving_entry else 0) + sum_ahead_duration
+        total_wait = serving_remaining + sum_ahead_duration
         return people_ahead, total_wait
 
     def _format_token_out(
@@ -126,18 +143,14 @@ class QueueService:
             self._format_token_out(active_entry, 0, 0) if active_entry else None
         )
 
-        # Time until everyone waiting now is done: the wait of the last person
-        # in line plus their own service. (Adding up each person's wait would
-        # count the same services several times.)
-        total_wait = 0
-        if waiting_entries:
-            total_wait = (
-                formatted_waiting[-1].estimated_wait_minutes or 0
-            ) + waiting_entries[-1].estimated_duration
-        elif active_entry and active_entry.status == "SERVING":
-            _, total_wait = self._calculate_estimated_wait(active_entry, active_entry, [])
-        elif active_entry:
-            total_wait = active_entry.estimated_duration
+        # What someone joining now would wait
+        total_wait = sum(e.estimated_duration for e in waiting_entries)
+        if active_entry:
+            total_wait += remaining_minutes(
+                active_entry.status,
+                active_entry.estimated_duration,
+                active_entry.started_at,
+            )
 
         return QueueStateOut(
             salon_id=salon_id,
@@ -151,9 +164,15 @@ class QueueService:
     async def join_queue(
         self,
         salon_id: uuid.UUID,
-        customer: User,
+        customer: Optional[User],
         data: QueueJoinRequest,
-    ) -> QueueTokenOut:
+    ) -> JoinedTokenOut:
+        """Join as a signed-in customer, or as a guest when `customer` is None."""
+        customer_name = (data.customer_name or "").strip() or (customer.full_name if customer else "")
+        customer_phone = (data.customer_phone or "").strip() or (customer.phone if customer else None)
+        if not customer and (not customer_name or len(phone_digits(customer_phone)) < 6):
+            raise BadRequestException("Please enter your name and a valid phone number")
+
         salon = await self.salon_repo.get_by_id(salon_id)
         if not salon or not salon.is_active:
             raise BadRequestException("Salon is not active or accepting queues")
@@ -168,19 +187,28 @@ class QueueService:
         if session.status != "OPEN":
             raise BadRequestException(f"Queue session is currently {session.status.lower()}")
 
-        # Check existing active token
-        existing_active = await self.queue_repo.get_active_user_entry(
-            customer.id, session.id
-        )
-        if existing_active:
-            raise ConflictException(
-                f"You already have an active token (#{existing_active.token_number}) in this salon's queue"
-            )
-
         # Lock session row for concurrency-safe token generation
         locked_session = await self.queue_repo.get_session_with_lock(session.id)
         if not locked_session:
             raise NotFoundException("Session not found during lock")
+
+        # Check existing active token (under the lock, so a double tap can't join twice)
+        if customer:
+            existing_active = await self.queue_repo.get_active_user_entry(
+                customer.id, session.id
+            )
+            if existing_active:
+                raise ConflictException(
+                    f"You already have an active token (#{existing_active.token_number}) in this salon's queue"
+                )
+        else:
+            active = await self.queue_repo.list_session_entries(
+                session.id, statuses=["WAITING", "CALLED", "SERVING"]
+            )
+            if any(phone_digits(e.customer_phone) == phone_digits(customer_phone) for e in active):
+                raise ConflictException(
+                    "This phone number already has a token in this salon's queue"
+                )
 
         # Check capacity
         waiting_count = await self.queue_repo.count_waiting_entries(locked_session.id)
@@ -193,12 +221,9 @@ class QueueService:
         await self.queue_repo.update_session(locked_session)
 
         # Create queue entry with duration and price snapshots
-        customer_name = data.customer_name or customer.full_name
-        customer_phone = data.customer_phone or customer.phone
-
         entry = QueueEntry(
             session_id=locked_session.id,
-            customer_id=customer.id,
+            customer_id=customer.id if customer else None,
             service_id=service.id,
             token_number=new_token_number,
             customer_name=customer_name,
@@ -212,7 +237,7 @@ class QueueService:
         # Log event
         await self.queue_repo.create_event(
             queue_entry_id=created_entry.id,
-            actor_id=customer.id,
+            actor_id=customer.id if customer else None,
             event_type=QueueEvents.QUEUE_JOINED,
             description=f"Joined queue with token #{new_token_number}",
         )
@@ -238,15 +263,19 @@ class QueueService:
         )
 
         # Send notification to customer
-        await self.notif_service.notify_user(
-            user_id=customer.id,
-            title="Token Booked",
-            message=f"You joined the queue at {salon.salon_name}. Your token is #{new_token_number}.",
-            notification_type=QueueEvents.QUEUE_JOINED,
-            queue_entry_id=created_entry.id,
-        )
+        if customer:
+            await self.notif_service.notify_user(
+                user_id=customer.id,
+                title="Token Booked",
+                message=f"You joined the queue at {salon.salon_name}. Your token is #{new_token_number}.",
+                notification_type=QueueEvents.QUEUE_JOINED,
+                queue_entry_id=created_entry.id,
+            )
 
-        return self._format_token_out(created_entry, ahead, wait_mins)
+        return JoinedTokenOut(
+            **self._format_token_out(created_entry, ahead, wait_mins).model_dump(),
+            guest_key=None if customer else create_guest_key(created_entry.id),
+        )
 
     async def add_walk_in(
         self,
@@ -489,15 +518,21 @@ class QueueService:
 
         return self._format_token_out(entry, 0, 0)
 
+    @staticmethod
+    def _owns_entry(entry: QueueEntry, user: Optional[User], guest_key: Optional[str]) -> bool:
+        if entry.customer_id is None:
+            return verify_guest_key(entry.id, guest_key)
+        return user is not None and entry.customer_id == user.id
+
     async def cancel_token(
-        self, entry_id: uuid.UUID, user: User, is_staff: bool = False
+        self, entry_id: uuid.UUID, user: Optional[User], guest_key: Optional[str] = None
     ) -> QueueTokenOut:
         entry = await self.queue_repo.get_entry_with_lock(entry_id)
         if not entry:
             raise NotFoundException("Queue token not found")
 
         # Check permissions
-        if not is_staff and entry.customer_id != user.id:
+        if not self._owns_entry(entry, user, guest_key):
             raise ForbiddenException("You cannot cancel another customer's token")
 
         if entry.status in ["COMPLETED", "CANCELLED"]:
@@ -512,7 +547,7 @@ class QueueService:
 
         await self.queue_repo.create_event(
             queue_entry_id=entry.id,
-            actor_id=user.id,
+            actor_id=user.id if user else None,
             event_type=QueueEvents.TOKEN_CANCELLED,
             description=f"Token #{entry.token_number} cancelled",
         )
@@ -561,10 +596,13 @@ class QueueService:
         return self._format_token_out(entry, 0, 0)
 
     async def get_token_details(
-        self, entry_id: uuid.UUID, user: Optional[User] = None
+        self,
+        entry_id: uuid.UUID,
+        user: Optional[User] = None,
+        guest_key: Optional[str] = None,
     ) -> QueueTokenOut:
         entry = await self.queue_repo.get_entry_by_id(entry_id)
-        if not entry:
+        if not entry or not self._owns_entry(entry, user, guest_key):
             raise NotFoundException("Queue token not found")
 
         session = await self.queue_repo.get_session_by_id(entry.session_id)

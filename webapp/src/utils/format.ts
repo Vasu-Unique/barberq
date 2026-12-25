@@ -25,3 +25,10 @@ export function formatRelative(date: Date | string): string {
 }
 
 export const formatRelativeTime = formatRelative;
+
+/** "09:00:00" -> "9:00 AM" */
+export function formatTimeOfDay(time: string): string {
+  const [hour, minute] = time.split(':');
+  const h = Number(hour);
+  return `${h % 12 || 12}:${minute} ${h < 12 ? 'AM' : 'PM'}`;
+}

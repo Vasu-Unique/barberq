@@ -11,6 +11,7 @@ import {
   type ListQueueEntriesParams,
   type ListUsersParams,
   type SalonOut,
+  type SalonListItemOut,
   type SalonDetailOut,
   type ServiceOut,
   type QueueTokenOut,
@@ -34,6 +35,7 @@ function getErrMsg(err: unknown, fallback: string): string {
 
 export const queryKeys = {
   salons: (params?: ListSalonsParams) => ['salons', params] as const,
+  cities: () => ['salons', 'cities'] as const,
   mySalons: () => ['salons', 'mine'] as const,
   salon: (id: string) => ['salon', id] as const,
   salonServices: (salonId: string) => ['salonServices', salonId] as const,
@@ -113,10 +115,19 @@ export function useLogout() {
 // ==========================================
 
 export function useSalons(params?: ListSalonsParams) {
-  return useQuery<PaginatedResponse<SalonOut>>({
+  return useQuery<PaginatedResponse<SalonListItemOut>>({
     queryKey: queryKeys.salons(params),
     queryFn: () => salonsApi.listSalons(params),
+    refetchInterval: 15000,
     staleTime: 5000,
+  });
+}
+
+export function useSalonCities() {
+  return useQuery<string[]>({
+    queryKey: queryKeys.cities(),
+    queryFn: () => salonsApi.listCities(),
+    staleTime: 60000,
   });
 }
 
@@ -292,6 +303,7 @@ export function useJoinQueue() {
       qc.invalidateQueries({ queryKey: queryKeys.salonQueue(vars.salonId) });
       qc.invalidateQueries({ queryKey: ['salonQueueEntries', vars.salonId] });
       qc.invalidateQueries({ queryKey: queryKeys.myQueue() });
+      qc.invalidateQueries({ queryKey: ['salons'] });
       toast.success(`You're in the queue! Token #${token.token_number}`);
     },
     onError: (err: unknown) =>

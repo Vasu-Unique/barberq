@@ -69,6 +69,12 @@ class SalonOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SalonListItemOut(SalonOut):
+    services: List[ServiceOut] = []
+    waiting_count: int
+    estimated_wait_minutes: int
+
+
 class SalonDetailOut(SalonOut):
     services: List[ServiceOut] = []
     operating_hours: List[OperatingHoursOut] = []

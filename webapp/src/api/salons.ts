@@ -3,6 +3,7 @@ import type {
   ApiResponse,
   PaginatedResponse,
   SalonOut,
+  SalonListItemOut,
   SalonDetailOut,
   ServiceOut,
 } from './types';
@@ -11,6 +12,8 @@ export interface ListSalonsParams {
   search?: string;
   city?: string;
   is_active?: boolean;
+  sort?: 'name' | 'wait';
+  max_wait?: number;
   page?: number;
   limit?: number;
 }
@@ -60,11 +63,16 @@ export interface ServiceUpdatePayload {
 export const salonsApi = {
   listSalons: async (
     params?: ListSalonsParams
-  ): Promise<PaginatedResponse<SalonOut>> => {
-    const res = await api.get<ApiResponse<PaginatedResponse<SalonOut>>>(
+  ): Promise<PaginatedResponse<SalonListItemOut>> => {
+    const res = await api.get<ApiResponse<PaginatedResponse<SalonListItemOut>>>(
       '/salons/',
       params
     );
+    return res.data;
+  },
+
+  listCities: async (): Promise<string[]> => {
+    const res = await api.get<ApiResponse<string[]>>('/salons/cities');
     return res.data;
   },
 

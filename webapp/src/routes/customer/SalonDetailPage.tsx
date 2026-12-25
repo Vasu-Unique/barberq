@@ -4,7 +4,6 @@ import {
   MapPin,
   Phone,
   Clock,
-  Star,
   Users,
   Ticket,
   CheckCircle2,
@@ -14,9 +13,21 @@ import {
   Store,
 } from 'lucide-react';
 import { Button, Card, Badge, Modal, Input } from '@/components/ui';
+import { SalonPhoto } from '@/components/SalonPhoto';
 import { useSalon, useSalonQueue, useJoinQueue } from '@/hooks/useQueue';
 import type { ServiceOut } from '@/api';
+import { formatTimeOfDay } from '@/utils/format';
 import { toast } from 'react-toastify';
+
+const WEEKDAYS = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
 
 export function SalonDetailPage() {
   const { id } = useParams({ strict: false });
@@ -54,14 +65,31 @@ export function SalonDetailPage() {
     );
   }
 
-  const services: ServiceOut[] = salon.services || [];
+  const services: ServiceOut[] = (salon.services || []).filter((svc) => svc.is_available);
   const servingToken = queueState?.serving_entry;
   const waitingCount = queueState?.total_waiting ?? 0;
   const totalWaitMinutes = queueState?.estimated_total_wait_minutes ?? 0;
 
-  const imageUrl =
-    salon.logo_url ||
-    'https://images.pexels.com/photos/1813947/pexels-photo-1813947.jpeg?auto=compress&cs=tinysrgb&w=800';
+  const timeRange = (opens: string, closes: string) =>
+    `${formatTimeOfDay(opens)} – ${formatTimeOfDay(closes)}`;
+  const salonHours = timeRange(salon.opening_time, salon.closing_time);
+  const hoursByDay = new Map((salon.operating_hours || []).map((h) => [h.day_of_week, h]));
+  // Salons without a weekly schedule only have one set of hours
+  const hours: { day: string; time: string | null }[] =
+    hoursByDay.size === 0
+      ? [{ day: 'Opening hours', time: salonHours }]
+      : WEEKDAYS.filter((day) => hoursByDay.has(day)).map((day) => {
+          const row = hoursByDay.get(day)!;
+          return {
+            day,
+            time: row.is_closed
+              ? null
+              : timeRange(
+                  row.opening_time || salon.opening_time,
+                  row.closing_time || salon.closing_time,
+                ),
+          };
+        });
 
   const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,26 +146,23 @@ export function SalonDetailPage() {
       {/* Hero Banner Card */}
       <div className="relative rounded-3xl overflow-hidden bg-ink shadow-lg">
         <div className="relative h-64 sm:h-80 w-full overflow-hidden">
-          <img
-            src={imageUrl}
-            alt={salon.salon_name}
-            className="w-full h-full object-cover opacity-85"
-          />
+          <SalonPhoto src={salon.logo_url} alt={salon.salon_name} className="opacity-85" />
           <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/40 to-transparent" />
         </div>
 
         <div className="absolute bottom-0 inset-x-0 p-6 sm:p-8 text-white flex flex-col sm:flex-row sm:items-end justify-between gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary-500 text-white shadow-xs">
-                Verified Barbershop
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-white">
-                Queue Open
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-bold text-white ${
+                  salon.is_active ? 'bg-emerald-500' : 'bg-ink-soft'
+                }`}
+              >
+                {salon.is_active ? 'Queue Open' : 'Queue Closed'}
               </span>
             </div>
 
-            <h1 className="text-2xl sm:text-4xl font-black tracking-tight">{salon.salon_name}</h1>
+            <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">{salon.salon_name}</h1>
 
             <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-primary-100">
               <span className="flex items-center gap-1">
@@ -150,24 +175,17 @@ export function SalonDetailPage() {
               </span>
               <span className="flex items-center gap-1">
                 <Clock className="h-4 w-4 text-primary-300" />
-                {salon.opening_time} &ndash; {salon.closing_time}
+                {salonHours}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <div className="bg-white/10 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/20 text-center">
-              <div className="flex items-center justify-center gap-1 text-gold-300 font-extrabold text-lg">
-                <Star className="h-4 w-4 fill-gold-300" />
-                4.9
-              </div>
-              <p className="text-[10px] text-white/80">Verified Reviews</p>
-            </div>
-
             <Button
               size="lg"
               className="bg-coral-500 hover:bg-coral-600 text-white font-bold text-sm sm:text-base px-6 shadow-xl shadow-coral-600/30"
               onClick={() => openJoinWithService(services[0]?.id || '')}
+              disabled={!salon.is_active || services.length === 0}
               leftIcon={<Ticket className="h-5 w-5" />}
             >
               Join Queue
@@ -260,6 +278,7 @@ export function SalonDetailPage() {
                     size="sm"
                     className="bg-coral-500 hover:bg-coral-600 text-white font-bold text-xs"
                     onClick={() => openJoinWithService(svc.id)}
+                    disabled={!salon.is_active}
                     leftIcon={<Ticket className="h-3.5 w-3.5" />}
                   >
                     Select &amp; Join
@@ -279,22 +298,17 @@ export function SalonDetailPage() {
             </h3>
 
             <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1 border-b border-mist/50">
-                <span className="text-ink-soft">Monday &ndash; Friday</span>
-                <span className="font-semibold text-ink">
-                  {salon.opening_time} &ndash; {salon.closing_time}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-mist/50">
-                <span className="text-ink-soft">Saturday</span>
-                <span className="font-semibold text-ink">
-                  {salon.opening_time} &ndash; {salon.closing_time}
-                </span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-ink-soft">Sunday</span>
-                <span className="font-semibold text-coral-600">Closed</span>
-              </div>
+              {hours.map((row) => (
+                <div
+                  key={row.day}
+                  className="flex justify-between py-1 border-b border-mist/50 last:border-0"
+                >
+                  <span className="text-ink-soft">{row.day}</span>
+                  <span className={`font-semibold ${row.time ? 'text-ink' : 'text-coral-600'}`}>
+                    {row.time ?? 'Closed'}
+                  </span>
+                </div>
+              ))}
             </div>
 
             <div className="pt-2 text-xs text-ink-soft space-y-2 border-t border-mist">
@@ -304,7 +318,7 @@ export function SalonDetailPage() {
               </p>
               <p className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-primary-600 shrink-0" />
-                Real-time queue tracking via SMS / Browser
+                Live queue tracking in your browser
               </p>
             </div>
           </Card>
@@ -376,7 +390,7 @@ export function SalonDetailPage() {
               />
 
               <Input
-                label="Mobile Phone (for live SMS alerts)"
+                label="Mobile Phone"
                 placeholder="e.g. +1 (416) 555-0199"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}

@@ -13,13 +13,13 @@ import {
   Scissors,
   Smartphone,
   Shield,
-  Star,
 } from 'lucide-react';
 import { Button, Card } from '@/components/ui';
+import { SalonPhoto } from '@/components/SalonPhoto';
 import { useSalons } from '@/hooks/useQueue';
 
 export function HomePage() {
-  const { data: salonsData } = useSalons({ limit: 6 });
+  const { data: salonsData } = useSalons({ limit: 3, sort: 'wait' });
   const salons = salonsData?.items || [];
   const activeAhead = 2;
   const [mockSeconds, setMockSeconds] = useState(14 * 60 + 20);
@@ -63,7 +63,7 @@ export function HomePage() {
               <span>Digital Waitlist & Smart Queue Platform</span>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.08]">
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.08] text-white">
               Skip the wait. <br />
               <span className="text-mint underline decoration-coral-400 decoration-wavy underline-offset-8">
                 Get your perfect cut.
@@ -97,7 +97,7 @@ export function HomePage() {
             </div>
 
             {/* Micro Stats */}
-            <div className="pt-4 grid grid-cols-3 gap-4 border-t border-white/15 max-w-lg">
+            <div className="pt-4 grid grid-cols-2 gap-4 border-t border-white/15 max-w-lg">
               <div>
                 <p className="text-2xl font-black text-white">0 min</p>
                 <p className="text-xs text-primary-200">Idle Lobby Wait</p>
@@ -105,10 +105,6 @@ export function HomePage() {
               <div>
                 <p className="text-2xl font-black text-mint">100%</p>
                 <p className="text-xs text-primary-200">Live Status Sync</p>
-              </div>
-              <div>
-                <p className="text-2xl font-black text-gold-300">4.9 / 5</p>
-                <p className="text-xs text-primary-200">Customer Rating</p>
               </div>
             </div>
           </div>
@@ -127,13 +123,13 @@ export function HomePage() {
                       BQ
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-ink">Sharp & Co. Barbershop</p>
-                      <p className="text-[11px] text-ink-soft">Downtown Toronto</p>
+                      <p className="text-xs font-bold text-ink">Example token</p>
+                      <p className="text-[11px] text-ink-soft">What you'll see after joining</p>
                     </div>
                   </div>
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 flex items-center gap-1.5 animate-pulse">
                     <span className="h-2 w-2 rounded-full bg-amber-500" />
-                    Live Queue
+                    Preview
                   </span>
                 </div>
 
@@ -271,7 +267,7 @@ export function HomePage() {
             {
               step: '01',
               title: 'Find a Salon',
-              desc: 'Browse verified barbershops, check live wait times, and view ratings.',
+              desc: 'Browse barbershops and check live wait times.',
               icon: Store,
             },
             {
@@ -308,11 +304,12 @@ export function HomePage() {
       </section>
 
       {/* Featured Salons Quick Access */}
+      {salons.length > 0 && (
       <section className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-ink">Popular Salons on BarberQ</h2>
-            <p className="text-sm text-ink-soft">Join active queues in Toronto and the GTA right now.</p>
+            <h2 className="text-2xl font-bold text-ink">Salons on BarberQ</h2>
+            <p className="text-sm text-ink-soft">The shortest waits right now.</p>
           </div>
           <Link to="/salons">
             <Button variant="outline" size="sm" rightIcon={<ChevronRight className="h-4 w-4" />}>
@@ -322,25 +319,15 @@ export function HomePage() {
         </div>
 
         <div className="grid md:grid-cols-3 gap-6">
-          {salons.slice(0, 3).map((salon) => {
-            const waitingInSalon = 2;
-            const imageUrl =
-              salon.logo_url ||
-              'https://images.pexels.com/photos/1813947/pexels-photo-1813947.jpeg?auto=compress&cs=tinysrgb&w=800';
+          {salons.map((salon) => {
             return (
               <Card key={salon.id} hover className="overflow-hidden flex flex-col">
                 <div className="relative h-44 w-full bg-mist overflow-hidden">
-                  <img
-                    src={imageUrl}
+                  <SalonPhoto
+                    src={salon.logo_url}
                     alt={salon.salon_name}
-                    className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                    className="transition-transform duration-500 hover:scale-105"
                   />
-                  <div className="absolute top-3 right-3">
-                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-white/90 backdrop-blur-md text-ink shadow-sm flex items-center gap-1">
-                      <Star className="h-3.5 w-3.5 text-gold-500 fill-gold-500" />
-                      4.8
-                    </span>
-                  </div>
                   <div className="absolute bottom-3 left-3">
                     <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-ink/75 text-white backdrop-blur-sm">
                       {salon.city}
@@ -359,11 +346,15 @@ export function HomePage() {
                     <div className="flex items-center gap-4 py-2 border-y border-mist text-xs">
                       <div>
                         <span className="text-ink-soft block text-[10px]">People waiting</span>
-                        <span className="font-bold text-primary-700">{waitingInSalon} in queue</span>
+                        <span className="font-bold text-primary-700">{salon.waiting_count} in queue</span>
                       </div>
                       <div>
                         <span className="text-ink-soft block text-[10px]">Est. wait</span>
-                        <span className="font-bold text-ink">~{waitingInSalon * 20} mins</span>
+                        <span className="font-bold text-ink">
+                          {salon.estimated_wait_minutes > 0
+                            ? `~${salon.estimated_wait_minutes} mins`
+                            : 'No wait'}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -390,6 +381,7 @@ export function HomePage() {
           })}
         </div>
       </section>
+      )}
 
       {/* Trust & Guarantee Banner */}
       <section className="rounded-2xl bg-mint border border-primary-200/80 p-8 flex flex-col md:flex-row items-center justify-between gap-6">
